@@ -2649,12 +2649,21 @@ mod tests {
             "contents": { "musicShelfRenderer": { "contents": [
                 episode("xOXghljqUGw", "Ep. 5 We're Live!", "55 min"),
                 episode("LWEIDnrEl0A", "Ep. 4 Would You Rather", "1 hr 4 min"),
+                // Under an hour the second number is seconds, not minutes: this used to print 4:37:00.
+                episode("v6nsrMH7Y6w", "Rol punto y coma en JavaScript", "4 min 37 s"),
             ] } }
         });
         let page = parse_playlist(&root);
         let rows: Vec<_> =
             page.items.iter().map(|s| (s.video_id.as_str(), s.duration.as_deref())).collect();
-        assert_eq!(rows, [("xOXghljqUGw", Some("55:00")), ("LWEIDnrEl0A", Some("1:04:00"))]);
+        assert_eq!(
+            rows,
+            [
+                ("xOXghljqUGw", Some("55:00")),
+                ("LWEIDnrEl0A", Some("1:04:00")),
+                ("v6nsrMH7Y6w", Some("4:37")),
+            ]
+        );
         let first = &page.items[0];
         assert_eq!(first.title, "Ep. 5 We're Live!");
         assert_eq!(first.artists, "Lemonade Stand");
@@ -2662,7 +2671,7 @@ mod tests {
         assert!(first.is_episode, "the player shows the podcast controls off this");
         assert!(first.thumbnail.as_deref().unwrap().contains("xOXghljqUGw"));
         // A continuation has no header, so no show name, but the rows still come through.
-        assert_eq!(parse_playlist_continuation(&root).items.len(), 2);
+        assert_eq!(parse_playlist_continuation(&root).items.len(), 3);
     }
 
     // A show opened as `VLPL…` has episode rows but no header; the `MPSP` page has one (#294).

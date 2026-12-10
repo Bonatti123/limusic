@@ -713,18 +713,41 @@ pub(crate) fn parse_episode_item(node: &Value) -> Option<SongItem> {
     })
 }
 
-/// " • 1 hr 4 min" → "1:04:00", " • 55 min" → "55:00": the colon form every other row uses.
-/// ponytail: numbers only, so it survives a localized unit word; a lone number is read as minutes,
-/// which makes an exact "2 hr" episode "2:00". The player's own duration corrects it on play.
+/// " • 1 hr 4 min" → "1:04:00", " • 55 min" → "55:00", " • 4 min 37 s" → "4:37": the colon form
+/// every other row uses.
+///
+/// YouTube localises the units, so only the numbers and the unit words survive. Two numbers used
+/// to be read as hours:minutes, but under an hour YouTube writes minutes and seconds ("4 min
+/// 37 s"), so a 4:37 episode printed as 4:37:00. Only an episode over an hour names an hour, so
+/// that word is what tells the two shapes apart.
 fn episode_duration(text: &str) -> Option<String> {
     let n: Vec<u32> =
         text.split(|c: char| !c.is_ascii_digit()).filter_map(|s| s.parse().ok()).collect();
+    // Split on digits too: east-Asian locales glue the unit to the number ("2시간 49분").
+    // Whole tokens, not substrings: Tamil writes its hour as "ம." and its minutes as "நிமி.",
+    // which contains that letter.
+    let hourly = text
+        .split(|c: char| !c.is_alphanumeric() || c.is_numeric())
+        .any(|w| HOUR_UNITS.contains(&w.to_lowercase().as_str()));
     match n[..] {
         [m] => Some(format!("{m}:00")),
-        [h, m] => Some(format!("{h}:{m:02}:00")),
+        [h, m, s] => Some(format!("{h}:{m:02}:{s:02}")),
+        [h, m] if hourly => Some(format!("{h}:{m:02}:00")),
+        [m, s] => Some(format!("{m}:{s:02}")),
         _ => None,
     }
 }
+
+/// The hour unit of every language the picker ships, taken from live episode rows
+/// (2026-12-06). Latin "h" covers most; the rest carry their own word, including the ones
+/// YouTube writes before the number (Sinhala "පැය 2 …") or abbreviates to one letter (Tamil "ம.").
+const HOUR_UNITS: &[&str] = &[
+    "h", "hr", "hour", "hours", "hora", "horas", "heure", "heures", "std", "stunde", "stunden",
+    "ч", "час", "часа", "часов", "год", "години", "godz", "godzina", "godziny", "ó", "óra",
+    "t", "tunti", "tuntia", "tund", "tim", "timme", "timmar", "sa", "saat", "j", "jam", "ore",
+    "orë", "oras", "שע", "שעה", "שעות", "שעתיים", "س", "ساعة", "ம", "മണിക്കൂർ", "ชม", "giờ",
+    "tiếng", "小时", "小時", "时", "時", "時間", "시간", "පැය",
+];
 
 /// The play count from an album row's third flex column ("53M plays" → "53M"). Playlist and
 /// library rows put the album name in that column instead, so the two have to be told apart.
